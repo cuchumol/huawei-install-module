@@ -1,0 +1,5 @@
+devices:
+  - hostname: SW-01
+    ip: 10.0.0.1
+  - hostname: SW-02
+    ip: 10.0.0.2
