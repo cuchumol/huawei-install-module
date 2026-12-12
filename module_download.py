@@ -97,13 +97,13 @@ def install_module(config: Config, device: Device, ftp_user_config_commands: lis
         result.status = Status.FAIL_INSTALL
 
         output = connection.send_command(f'install-module {config.module_name}')
-        output = output.split('')[-1].split(':')[-1].strip()
+        output = output.split('\n')[-1].split(':')[-1].strip()
 
         if 'Succeeded' in output:
             result.status = Status.OK
 
             output = connection.send_command(f'install-module {config.module_name} next-startup')
-            output = output.split('')[-1].split(':')[-1].strip()
+            output = output.split('\n')[-1].split(':')[-1].strip()
             
             
             result.next_startup = Status.OK if 'Succeeded' in output else Status.PARTIAL
