@@ -1,6 +1,6 @@
 import pandas as pd
 import netmiko
-from concurrent.futures import ThreadPoolExecutor, ALL_COMPLETED, wait
+from concurrent.futures import ThreadPoolExecutor #, ALL_COMPLETED, wait
 import ftputil
 from dataclasses import asdict
 from getpass import getpass
@@ -17,6 +17,15 @@ from constants import (
 from inventory import load_devices
 from models import *
 
+
+logging.basicConfig(
+    level=logging.INFO, 
+    format="%(asctime)s %(levelname)s [%(threadName)s] %(message)s",
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(LOG_DIR / "run.log", encoding="utf-8"),
+    ],
+)
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +87,7 @@ def install_module(config: Config, device: Device, ftp_user_config_commands: lis
             with ftputil.FTPHost(device.ip, config.ftp_user, config.ftp_password) as host:
                 host.upload(str(config.module_path), f"{config.remote_directory}/{config.module_name}")
         except Exception as e:
-            result.message = f"\n{device.hostname} ({device.ip}) except Exception during transmission file : {e}"
+            result.message = f"{device.hostname} ({device.ip}) except Exception during transmission file : {e}"
             return result
 
 
@@ -88,13 +97,13 @@ def install_module(config: Config, device: Device, ftp_user_config_commands: lis
         result.status = Status.FAIL_INSTALL
 
         output = connection.send_command(f'install-module {config.module_name}')
-        output = output.split('\n')[-1].split(':')[-1].strip()
+        output = output.split('')[-1].split(':')[-1].strip()
 
         if 'Succeeded' in output:
             result.status = Status.OK
 
             output = connection.send_command(f'install-module {config.module_name} next-startup')
-            output = output.split('\n')[-1].split(':')[-1].strip()
+            output = output.split('')[-1].split(':')[-1].strip()
             
             
             result.next_startup = Status.OK if 'Succeeded' in output else Status.PARTIAL
@@ -122,21 +131,21 @@ def install_module(config: Config, device: Device, ftp_user_config_commands: lis
 
                     if 'error' in output.lower():
                         result.cleanup = Cleanup.FAILED
-                        log.error(f"\n{device.hostname} ({device.ip}) cannot commit undo ftp config, CHECK MANUALLY\n")
+                        log.error(f"{device.hostname} ({device.ip}) cannot commit undo ftp config, CHECK MANUALLY")
                     else:
                         result.cleanup = Cleanup.OK
 
                 except Exception as exp:
                     result.cleanup = Cleanup.FAILED
 
-                    log.error(f"\n{device.hostname} ({device.ip}) FTP cleanup failed, CHECK MANUALLY: {exp}\n")
+                    log.error(f"{device.hostname} ({device.ip}) FTP cleanup failed, CHECK MANUALLY: {exp}")
 
             try:
                 connection.disconnect()
             except Exception:
                 pass
 
-    log.info(f"{device.hostname} ({device.ip}): installation - {result.status}, next-startup - {result.next_startup}")
+    log.info("%s (%s): installation - %s, next-startup - %s, cleanup - %s", device.hostname, device.ip, result.status, result.next_startup, result.cleanup)
     return result
 
 
@@ -144,24 +153,14 @@ def install_module(config: Config, device: Device, ftp_user_config_commands: lis
 def main() -> None:
     os.makedirs(LOG_DIR, exist_ok=True)
 
-    if not Path(MODULE_PATH).is_file():
+
+
+
+
+    if not MODULE_PATH.is_file():
         log.error("Module file not found: %s", MODULE_PATH)
         return
 
-
-
-    logging.basicConfig(
-        level=logging.INFO, 
-        format="%(asctime)s %(levelname)s [%(threadName)s] %(message)s",
-        handlers=[
-            logging.StreamHandler(),
-            logging.FileHandler(LOG_DIR / "run.log", encoding="utf-8"),
-        ],
-    )
-    if not Path(MODULE_PATH).is_file():
-            log.error("Module file not found: %s", MODULE_PATH)
-            return
-    
 
 
     user = input("Input user: ")
@@ -169,7 +168,7 @@ def main() -> None:
 
 
     device_filename = Path(input("Input filename with devices in yaml format: "))
-    if device_filename.is_file() and Path(device_filename).suffix in ('.yaml', '.yml'): 
+    if device_filename.is_file() and device_filename.suffix in ('.yaml', '.yml'): 
 
         try:
             devices = load_devices(device_filename)
@@ -202,12 +201,12 @@ def main() -> None:
 
 
 
-            log.info("\n=== Summary ===")
+            log.info("=== Summary ===")
             log.info(df_results['status'].value_counts().to_string())
 
             cleanup_failed = df_results[df_results['cleanup'] == Cleanup.FAILED]
             if not cleanup_failed.empty:
-                log.warning("\nFTP was NOT removed, check manually:")
+                log.warning("FTP was NOT removed, check manually:")
                 log.warning(cleanup_failed[['hostname', 'ip']].to_string(index=False))
 
             os.makedirs(RESULT_DIR, exist_ok=True)
